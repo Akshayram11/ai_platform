@@ -1,0 +1,42 @@
+# A small Postgres inside DataOS, for the demo data product (Depot demodb, Vulcan engine postgres).
+# Reached inside DataOS at demo-pg:5432 (full name demo-pg.poliks-0-ai-0-ets.svc.cluster.local). No public path.
+# Needs first: Volume demo-pg-data (volume.yaml) and secret dapp-demo-pg (secret.yaml; the dapp- prefix is what the read-secrets grant allows).
+#   uv run dapp apply -f deploy/demo-pg/service.yaml --dry-run
+# DataOS runs the container as its own uid: the official image supports that (nss_wrapper), and PGDATA is a
+# sub-folder of the Volume so initdb can create it with the owner it wants.
+version: v2alpha
+name: demo-pg
+type: service
+description: Demo Postgres 16 for the demo data product
+tags: [dapp, demo]
+spec:
+  hostname: demo-pg
+  compute: ai-compute
+  stateful: true
+  replicas: 1
+  runAsUser: akshaychametmdcio
+  servicePorts:
+    - name: postgres
+      port: 5432
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  stack: container
+  use:
+    volumes:
+      - id: demo-pg-data
+        directory: /var/lib/postgresql/data
+        readOnly: false
+    projection:
+      secrets:
+        - {id: "ai:dapp-demo-pg", contextAlias: pg}
+      projections:
+        envVars:
+          - {key: POSTGRES_PASSWORD, template: "{{ secrets['pg'].POSTGRES_PASSWORD | base64_decode }}"}
+          - {key: POSTGRES_USER, templateType: none, template: "demo"}
+          - {key: POSTGRES_DB, templateType: none, template: "demo"}
+          - {key: PGDATA, templateType: none, template: "/var/lib/postgresql/data/pgdata"}
+  stackSpec:
+    image: docker.io/library/postgres:16
+    command: [docker-entrypoint.sh]          # the image's own entrypoint (DataOS requires command)
+    arguments: [postgres, -c, max_wal_size=256MB]

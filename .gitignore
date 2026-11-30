@@ -11,3 +11,4 @@ dist/
 !.env.example
 # rendered manifests can contain secret values
 .dapp/
+.local/

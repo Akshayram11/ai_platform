@@ -1,0 +1,11 @@
+# Disk for the demo Postgres (deploy/demo-pg/service.yaml). 1Gi is plenty for demo data (WAL grows only with writes).
+# A Volume can't be resized: make a new one if it fills up. No backup: losing the dataplane loses the data.
+name: demo-pg-data
+version: v2alpha
+type: volume
+description: Demo Postgres data (for the demo data product)
+tags: [dapp, demo]
+volume:
+  size: 1Gi
+  type: disk
+  dataplane: poliksdp01
