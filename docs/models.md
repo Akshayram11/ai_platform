@@ -30,7 +30,7 @@ best answers), and the catalog grouped into **Fast and light** (under 1 GB), **B
 change CPU, memory, disk or quantization**. An idle model costs the same, so delete what you don't use. Running models show their cost per day too.
 
 ## The catalog
-14 ungated GGUF models, file sizes read from Hugging Face (`src/dapp/models.py`): SmolLM2 360M and 1.7B, Qwen2.5 0.5B / 1.5B / 3B, Qwen3 0.6B / 1.7B / 4B,
+15 ungated GGUF models, file sizes read from Hugging Face (`src/dapp/models.py`): SmolLM2 360M and 1.7B, Qwen2.5 0.5B / 1.5B / 3B, Qwen3 0.6B / 1.7B / 4B, NVIDIA Nemotron 3 Nano 4B,
 Llama 3.2 1B / 3B, Gemma 3 1B / 4B, Gemma 2 2B, Phi-3.5 mini. Each card shows size, quantization and licence (some are not Apache: Llama, Gemma, Qwen 3B).
 **Your own GGUF model** takes any `owner/repo[:Quant]` from Hugging Face. The page offers only quantizations the repo really has (looked up live) and refuses one it hasn't.
 

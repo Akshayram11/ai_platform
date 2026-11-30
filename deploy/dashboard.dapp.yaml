@@ -2,10 +2,10 @@
 name: dapp
 title: DataOS Apps
 description: See what you've deployed on DataOS, its compute and LLM usage, secrets and access
-image: docker.io/tmdcio/dataos-apps:0.1.53
+image: docker.io/tmdcio/dataos-apps:0.1.54
 command: [dapp-dashboard]
 port: 8080
-compute: engineering-compute
+compute: ai-compute
 path: /dapp
 stripPath: true                 # the ingress removes the prefix; ROOT_PATH is only used to build links
 metrics: true
@@ -19,6 +19,8 @@ env:
   DATAOS_FQDN: poliks.instance.dataos.cloud
   # DATAOS_TENANT_ID comes from DataOS (the tenant the app runs in)
   DAPP_GATEWAY_INTERNAL_URL: http://dapp-gateway:8080
+  DAPP_MODELS_COMPUTE: ai-compute      # where models from the Models tab run
+  DAPP_DEFAULT_COMPUTE: ai-compute     # default for agents and pipelines
   DAPP_MODELS_DATAPLANE: poliksdp01   # where a model's disk (Volume) goes; poldp01 was removed on 2026-11-27
   # Thanos query frontend in the observability (sentinel) namespace; see
   # dataos-component-install/installs/values/observability-mcp.component.values.yaml for the exact URL.

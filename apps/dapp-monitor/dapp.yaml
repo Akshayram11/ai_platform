@@ -12,7 +12,7 @@ name: dapp-monitor
 description: MCP tool to watch DataOS apps (status, recent and stored logs, error counts), read-only, behind the dapp gateway
 image: docker.io/tmdcio/dapp-dapp-monitor:0.1.0     # code + mcp baked in (apps/mcp-tool.Dockerfile): nothing to download at start
 command: [python, /app/server.py]
-compute: engineering-compute
+compute: ai-compute
 hostname: dapp-monitor           # the gateway reaches it in-cluster at http://dapp-monitor:8080/mcp
 path: /dapp-monitor
 public: true                    # no DataOS sign-in on the server itself: it refuses every call without TOOL_TOKEN

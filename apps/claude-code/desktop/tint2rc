@@ -1,0 +1,57 @@
+# Taskbar at the bottom of Claude's desktop: open windows (click to bring one back) and a clock.
+# background 1: the panel
+rounded = 0
+border_width = 0
+background_color = #120e1c 85
+
+rounded = 4
+border_width = 0
+background_color = #ffffff 10
+
+rounded = 4
+border_width = 0
+background_color = #b79cf0 35
+
+panel_items = TC
+panel_size = 100% 34
+panel_margin = 0 0
+panel_padding = 6 3 6
+panel_background_id = 1
+panel_position = bottom center horizontal
+panel_layer = top
+panel_monitor = all
+wm_menu = 1
+panel_dock = 0
+strut_policy = follow_size
+autohide = 0
+
+taskbar_mode = single_desktop
+taskbar_padding = 0 0 6
+taskbar_background_id = 0
+taskbar_active_background_id = 0
+taskbar_name = 0
+
+task_text = 1
+task_icon = 1
+task_centered = 0
+task_maximum_size = 220 28
+task_padding = 8 2 6
+task_font = Liberation Sans 9
+task_font_color = #ece8f5 90
+task_background_id = 2
+task_active_background_id = 3
+task_iconified_font_color = #b5b0ba 70
+task_iconified_background_id = 2
+task_urgent_background_id = 3
+urgent_nb_of_blink = 4
+mouse_left = toggle_iconify
+mouse_middle = none
+mouse_right = close
+
+time1_format = %H:%M
+time2_format = %a %d %b
+time1_font = Liberation Sans Bold 9
+time2_font = Liberation Sans 8
+clock_font_color = #ece8f5 90
+clock_padding = 6 0
+clock_background_id = 0

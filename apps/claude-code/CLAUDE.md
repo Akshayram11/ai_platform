@@ -61,7 +61,8 @@ it doesn't move the real mouse. Use it to check an app you deployed or are runni
 
 **The whole screen** (MCP server `desktop`): `screenshot` (the whole desktop as an image: look before you act and after),
 `click(x, y)`, `type_text`, `key("ctrl+l")`, `scroll`, `wait`. Coordinates are pixels of the last screenshot. Use it for what the
-browser tools can't reach: a dialog, a desktop app (right-click the desktop for a terminal or the file manager), or to see what the
+browser tools can't reach: a dialog, a desktop app (the icons on the left: Claude Code, Terminal, Chromium, Files; a taskbar at
+the bottom brings back minimized windows), or to see what the
 user is doing. While you use it the page shows "Claude is using the mouse and keyboard"; if a tool says **the user has taken
 over**, stop, tell them what you were doing, and wait until they press "Give back to Claude" (screenshot still works).
 
@@ -78,6 +79,46 @@ directly.
 **Disk**: when this machine has its own disk (`$HOME` is `/data/home`), everything under `$HOME` survives restarts and deploys: code,
 `.git`, virtualenvs, `node_modules`, the browser's sign-ins. Install tools as the user (`pip install --user`, `uv`, `npm`); there is no
 root, no `apt`, and no Docker here (deploy apps with `dapp`). Check space with `df -h $HOME` and clean caches if it fills up.
+
+## Git and GitHub
+`git` and `gh` are installed. To push to GitHub the user connects their account once: they run `github-login` in the terminal
+(GitHub shows a code; they enter it at https://github.com/login/device). It is kept on this machine's disk, and git then pushes
+to github.com as them. Check with `gh auth status`; if it is not connected, ask the user to run `github-login`: never ask for,
+type or read a token or password.
+- Commit with clear messages. Before every push check `git status` and `git diff --cached`: never commit `.env`, keys, tokens,
+  `node_modules`, virtualenvs or data files; add a `.gitignore` for them in a new repo.
+- New repo: `gh repo create NAME --private --source . --push` (private unless the user says otherwise).
+- Push only what the user asked for, to the branch they asked for; never force-push or rewrite history without them asking.
+- `~/work` is also saved to immortal-obj without `.git`; GitHub is where history lives.
+
+## Data products: dataproduct-builder-skills and vulcan
+The skills from `npx dataproduct-builder-skills` are installed for you (`~/.claude/skills`): `/design-data-product`,
+`/build-data-product`, `/fix-data-product`. Their docs are in `~/dpbs-docs` (linked as `~/work/dpbs-docs`); in a project folder
+elsewhere, `ln -s ~/dpbs-docs dpbs-docs` first, since the skills read `dpbs-docs/...`. The `vulcan` CLI is already installed
+(engines postgres, snowflake, trino, duckdb): use it directly; this machine can't install Python packages from PyPI.
+
+### Deploying a data product to DataOS
+A Vulcan data product is a DataOS resource of `type: vulcan`. It syncs its project from a **Git repo**, and runs on an **engine**
+over data in a **Depot** (usually a Lakehouse). There is no `dataos-ctl` here: use `dapp apply`, which writes any resource manifest
+through the same DataOS API that `dapp deploy` uses for apps.
+1. Design and build with the skills (`/design-data-product`, `/build-data-product`); check it locally with `vulcan`.
+2. Push the project to GitHub (see "Git and GitHub"; the user runs `github-login` once). A private repo also needs a Git secret
+   that DataOS reads to pull it: ask the user to create it (`dapp secret set` with their token, entered by them); never type it.
+3. Data: `dapp pipeline depots` shows the Depots the user can use. None, or not allowed? Nothing is created: tell the user to press
+   **Request access** in the dashboard's Pipelines tab (the Depot's owner approves). Seed CSVs are moved into the Lakehouse with
+   `dapp pipeline new ...` once there is a Depot to read them from. Pick an engine the docs cover for that Depot (lakehouse/iceberg,
+   spark, postgres, snowflake...): `dpbs-docs` has no duckdb deployment guide, so duckdb is for local checks only.
+4. Make the manifest: `vulcan create_deploy_yaml` (see `dpbs-docs` deployment.md), then
+   `dapp apply -f <manifest>.yaml --dry-run` (checks and lists, changes nothing) and `dapp apply -f <manifest>.yaml`.
+   The dapp MCP tool `apply_resource` does the same. Then watch it: `dapp logs NAME --kind vulcan --since 1h`.
+5. `dapp apply` refuses `policy`, `grant` and `secret` manifests and manifests for another tenant: access is granted by people
+   (ask the tenant owner), and secrets go through `dapp secret set`. A `Forbidden` from DataOS means a missing grant: say which,
+   don't work around it.
+Not yet proven end to end on this instance: if DataOS refuses the Vulcan manifest, show the user its exact error.
+
+### DataOS documentation
+The MCP server `dataos-docs` (GitBook, https://v2.dataos.info) searches and reads the DataOS docs. Check the docs there before
+writing a manifest or a command you aren't sure of, and link the page you used.
 
 ## Watching apps: status, logs now, logs at any time
 - `dapp logs NAME` is the running pod's last lines. For anything in the past ("why did it crash last night?", "errors between 16:00
@@ -101,7 +142,7 @@ description: Sales dashboard
 runtime: python-3.12             # pre-built image: no Dockerfile, no build
 code: ./app                      # packed and shipped by dapp deploy (max ~700 KB; no data files)
 run: streamlit run app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true --server.baseUrlPath sales-dash
-compute: engineering-compute
+compute: ai-compute               # this tenant's compute ($DAPP_DEFAULT_COMPUTE); dapp uses it when compute is left out
 resources: {cpu: 100m, memory: 256Mi, cpuLimit: "1", memoryLimit: 768Mi}
 # private by default: DataOS sign-in in front of the app; only the owner until people are added
 # access: {users: [alice, bob@corp.io]}
@@ -170,6 +211,7 @@ dapp --json status NAME                # wait until state is running
 dapp logs NAME -n 100                  # the app's output, including [dapp-run] start-up lines
 dapp access allow NAME USER...         # share a private app
 dapp ls | dapp usage NAME | dapp tool ls | dapp model ls | dapp pipeline ls | dapp keys ls
+dapp apply -f manifest.yaml [--dry-run] # any other DataOS resource, e.g. a Vulcan data product (not grants or secrets)
 dapp rm NAME --yes                     # only when the user asks
 ```
 

@@ -53,6 +53,7 @@ section.logs{flex:1;display:flex;flex-direction:column;min-width:0;padding:12px 
 #chat.on{display:flex}
 .chead{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .chead b{color:var(--ai)}.chead .ctx{color:var(--muted);font-size:12.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chead select{border:1px solid var(--line);background:var(--bg);color:inherit;border-radius:6px;padding:3px 6px;max-width:150px}
 .chead button{border:1px solid var(--line);background:none;border-radius:6px;padding:3px 9px;cursor:pointer}
 #msgs{flex:1;overflow:auto;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
 .m{max-width:92%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
@@ -114,7 +115,7 @@ form.ask button:disabled{opacity:.5}
     <div class="table" id="table"><div class="empty">Pick a resource.</div></div>
   </section>
 <div id="chat">
-  <div class="chead"><b>✦ Log Assistant</b><span class="ctx" id="ctx"></span><button id="clear">New chat</button><button id="close">✕</button></div>
+  <div class="chead"><b>✦ Log Assistant</b><span class="ctx" id="ctx"></span><select id="model" title="Model for this chat"></select><button id="clear">New chat</button><button id="close">✕</button></div>
   <div id="msgs"></div>
   <div class="sugg" id="sugg">
     <button>Is anything wrong in this window?</button><button>Summarize what happened in the last 24h</button>
@@ -242,7 +243,7 @@ form.ask button:disabled{opacity:.5}
     const slow = setTimeout(() => { if (wait.textContent.startsWith("Looking")) wait.textContent = "Still looking (the app may be restarting)…"; }, 8000);
     try {
       const d = await api("/api/chat", {method: "POST", headers: {"content-type": "application/json"},
-        body: JSON.stringify({messages: chat, context: {name: S.name, kind: S.kind, mode: S.mode, q: S.q || null,
+        body: JSON.stringify({messages: chat, model: $("model").value || null, context: {name: S.name, kind: S.kind, mode: S.mode, q: S.q || null,
           since: S.start ? null : S.since, start: S.start, end: S.end, pod: S.pod}})});
       const steps = (d.steps || []).map(s => `<span title="${esc(JSON.stringify(s.args))}">${esc(s.tool)} → ${esc(s.result)}</span>`).join("");
       wait.innerHTML = (steps ? `<div class="steps">${steps}</div>` : "") + md(d.answer || "(no answer)");
@@ -251,6 +252,15 @@ form.ask button:disabled{opacity:.5}
     clearTimeout(slow);
     $("send").disabled = false; $("msgs").scrollTop = $("msgs").scrollHeight;
   }
+  // models: the default first, then what the gateway lists (deployed in the dashboard's Models tab); refreshed every 20 s
+  async function loadModels() {
+    try {
+      const d = await api("/api/models"), sel = $("model"), cur = sel.value || d.default;
+      sel.innerHTML = d.models.map(m => `<option value="${esc(m)}">${esc(m)}${d.status[m].local ? (d.status[m].ready ? " (DataOS)" : " (starting…)") : ""}</option>`).join("");
+      sel.value = d.models.includes(cur) ? cur : d.default;
+    } catch (e) { /* keep the list we have */ }
+  }
+  loadModels(); setInterval(loadModels, 20000);
   loadResources();
 })();
 </script>

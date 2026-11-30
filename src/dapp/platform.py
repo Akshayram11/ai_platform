@@ -13,7 +13,9 @@ import re
 import secrets as pysecrets
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
+
+import yaml
 
 from . import logsearch
 from .claude import (
@@ -250,6 +252,32 @@ class Platform:
         if app is None:
             raise PlatformError(f"app '{name}' not found in tenant {self.ctx.tenant}")
         return app
+
+    # Types `apply_manifest` will not write: permissions are granted by people, and secrets go through set_secret/`dapp secret`
+    # so a value is never pasted into a manifest.
+    APPLY_REFUSED: ClassVar[set[str]] = {"policy", "grant", "secret", "instance-secret", "tenant", "user", "role", "compute"}
+
+    def apply_manifest(self, manifest_yaml: str, *, dry_run: bool = False) -> dict[str, Any]:
+        """Apply any DataOS resource manifest(s) (e.g. a Vulcan data product from `vulcan create_deploy_yaml`) as the caller,
+        through the same writer `deploy` uses. One or more YAML documents; each needs name, type and version. Refuses
+        permissions and secrets, and a manifest for another tenant."""
+        docs = [d for d in yaml.safe_load_all(manifest_yaml) if d]
+        if not docs:
+            raise PlatformError("the manifest is empty")
+        for d in docs:
+            if not isinstance(d, dict) or not all(d.get(k) for k in ("name", "type")):
+                raise PlatformError("every manifest needs at least name and type")
+            kind = str(d["type"]).lower()
+            if kind in self.APPLY_REFUSED:
+                hint = {"secret": "use `dapp secret set` (values never go in a manifest)",
+                        "policy": "permissions are granted by people: ask the owner", "grant": "permissions are granted by people: ask the owner"}
+                raise PlatformError(f"{kind} manifests are not applied here: {hint.get(kind, 'not allowed through dapp apply')}")
+            if d.get("tenant") and d["tenant"] != self.ctx.tenant:
+                raise PlatformError(f"{d['type']}/{d['name']} is for tenant {d['tenant']}, but this session is in {self.ctx.tenant}")
+        summary = [f"{d['type']}/{d['name']}" for d in docs]
+        if dry_run:
+            return {"dry_run": True, "resources": summary, "tenant": self.ctx.tenant}
+        return {"resources": summary, "tenant": self.ctx.tenant, "output": self.writer.apply(*docs)}
 
     def status(self, name: str) -> dict[str, Any]:
         app = self.get_app(name)

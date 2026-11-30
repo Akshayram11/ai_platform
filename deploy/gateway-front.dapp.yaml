@@ -7,7 +7,7 @@ description: Public path /dapp-gateway for the gateway Service (forwards every r
 runtime: python-3.12
 code: ./gateway-front/app
 run: python server.py
-compute: engineering-compute
+compute: ai-compute
 hostname: dapp-gateway-front
 path: /dapp-gateway
 stripPath: true

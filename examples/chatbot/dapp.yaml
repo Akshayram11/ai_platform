@@ -14,7 +14,7 @@ description: OpenAI chatbot deployed with dapp
 image: docker.io/tmdcio/dapp-chatbot:0.1.14   # docker build -f examples/chatbot/Dockerfile -t docker.io/tmdcio/dapp-chatbot:0.1.14 .
 port: 8080
 command: [sh, -c, "uvicorn app:app --host 0.0.0.0 --port 8080 --proxy-headers"]
-compute: engineering-compute
+compute: ai-compute
 path: /chatbot
 resources: {cpu: 100m, memory: 192Mi, cpuLimit: 500m, memoryLimit: 384Mi}
 llm: true

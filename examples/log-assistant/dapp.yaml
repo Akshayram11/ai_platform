@@ -10,7 +10,7 @@ description: Logs of your apps and services, with an AI that answers questions a
 runtime: python-3.12
 code: ./app
 run: uvicorn app:app --host 0.0.0.0 --port $PORT --proxy-headers
-compute: engineering-compute
+compute: ai-compute
 path: /log-assistant
 llm: true                       # DAPP_LLM_KEY + OPENAI_BASE_URL: the gateway meters the model per person
 tools: [dapp-monitor]           # the app may call this MCP tool through the gateway

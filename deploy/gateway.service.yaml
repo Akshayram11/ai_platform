@@ -10,7 +10,7 @@ type: service
 description: LLM gateway for DataOS apps; meters tokens per app (Service; public path via dapp-gateway-front)
 spec:
   hostname: dapp-gateway
-  compute: engineering-compute
+  compute: ai-compute
   stateful: true                # a Volume can only be attached to a stateful Service
   replicas: 1                   # SQLite on one disk is single-writer; use Postgres (DATABASE_URL) to scale out
   runAsUser: akshaychametmdcio
@@ -28,10 +28,10 @@ spec:
         readOnly: false
     projection:
       secrets:
-        - {id: "engineering:dapp-gateway-providers", contextAlias: providers}
-        - {id: "engineering:dapp-gateway-tools", contextAlias: tools}
-        - {id: "engineering:dapp-gateway-local", contextAlias: local}
-        - {id: "engineering:dapp-traces-auth", contextAlias: traces}
+        - {id: "ai:dapp-gateway-providers", contextAlias: providers}
+        - {id: "ai:dapp-gateway-tools", contextAlias: tools}
+        - {id: "ai:dapp-gateway-local", contextAlias: local}
+        - {id: "ai:dapp-traces-auth", contextAlias: traces}
       projections:
         envVars:
           - {key: OPENAI_API_KEY, template: "{{ secrets['providers'].OPENAI_API_KEY | base64_decode }}"}

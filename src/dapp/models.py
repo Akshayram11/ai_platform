@@ -119,6 +119,11 @@ CATALOG: tuple[CatalogModel, ...] = (
     CatalogModel("qwen3-4b", "Qwen3 4B", "4B", "Qwen/Qwen3-4B-GGUF", "Q4_K_M", 2.33, "Apache-2.0",
                  "Best reasoning here; slow on CPU, give it 4+ cores.",
                  36, 8, 128, 40960, temperature=0.6, top_k=20, top_p=0.95, min_p=0.0, sampling_from="its thinking-mode settings"),
+    # Hybrid Mamba-Transformer (arch nemotron_h): only 4 of its 42 layers use attention, so its KV cache is tiny (layers=4).
+    CatalogModel("nemotron3-nano-4b", "NVIDIA Nemotron 3 Nano 4B", "4B", "nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF", "Q4_K_M", 2.84,
+                 "NVIDIA Nemotron open model licence",
+                 "Reasoning and agentic tasks; hybrid Mamba-Transformer, so long context costs little memory. Give it 4+ cores.",
+                 4, 8, 128, 262144),
 )
 
 
@@ -138,6 +143,7 @@ PROFILES: dict[str, tuple[int, tuple[str, ...], str]] = {
     "phi3.5-mini": (4, ("reasoning", "code", "long context"), "capable"),
     "gemma3-4b": (4, ("most capable", "multilingual", "long context"), "capable"),
     "qwen3-4b": (5, ("most capable", "thinking mode", "reasoning"), "capable"),
+    "nemotron3-nano-4b": (4, ("reasoning", "agentic", "long context"), "capable"),
 }
 TOKENS_PER_GB_S = 14.0   # CPU generation is limited by memory bandwidth: tokens/s ≈ 14 / file size in GB (measured: 0.46 GB → 29.5/s,
                          # 2.23 GB → 6.4/s on 2 and 4 cores)

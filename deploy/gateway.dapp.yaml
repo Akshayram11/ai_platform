@@ -9,7 +9,7 @@ description: LLM gateway for DataOS apps; meters tokens per app
 image: docker.io/tmdcio/dataos-apps:0.1.53
 command: [dapp-gateway]
 port: 8080
-compute: engineering-compute
+compute: ai-compute
 hostname: dapp-gateway          # apps reach it in-cluster at http://dapp-gateway:8080
 path: /dapp-gateway             # admin API for the CLI/dashboard
 stripPath: true                 # the ingress removes the prefix; ROOT_PATH is only used to build links

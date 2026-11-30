@@ -39,7 +39,46 @@ ONBOARDED=false
 [ -f "$HOME/.claude.json" ] || cat > "$HOME/.claude.json" <<JSON
 {"hasCompletedOnboarding": $ONBOARDED, "projects": {"$WORK": {"hasTrustDialogAccepted": true}}}
 JSON
+# A file from an earlier start without a token still says "not onboarded", and Claude would ask for a sign-in although the app now
+# has a token or key: mark it done (nothing else in the file is touched; a real login stays).
+if [ "$ONBOARDED" = true ]; then
+  python - "$HOME/.claude.json" <<'PY' || echo "[start] could not update ~/.claude.json" >&2
+import json, sys
+path = sys.argv[1]
+try:
+    cfg = json.load(open(path))
+except ValueError:
+    sys.exit(0)
+if not cfg.get("hasCompletedOnboarding"):
+    cfg["hasCompletedOnboarding"] = True
+    json.dump(cfg, open(path, "w"))
+PY
+fi
 umask 022
+
+# Data product skills (npx dataproduct-builder-skills, preinstalled in the image): the skills go to ~/.claude/skills (Claude
+# Code's own, in every folder) and the docs to ~/dpbs-docs, linked from ~/work. Again only when the image brings a new version.
+DPBS=/usr/local/lib/node_modules/dataproduct-builder-skills
+if [ -d "$DPBS" ]; then
+  DPBS_VERSION=$(node -p "require('$DPBS/package.json').version" 2>/dev/null || echo "?")
+  if [ "$(cat "$HOME/.dpbs-version" 2>/dev/null)" != "$DPBS_VERSION" ]; then
+    if (cd "$HOME" && printf '2\n' | timeout 60 dataproduct-builder-skills >/dev/null 2>&1); then
+      echo "$DPBS_VERSION" > "$HOME/.dpbs-version"
+    else
+      echo "[start] could not install the data product skills" >&2
+    fi
+  fi
+  [ -e "$WORK/dpbs-docs" ] || ln -s "$HOME/dpbs-docs" "$WORK/dpbs-docs"
+fi
+
+# GitHub: `github-login` once in the terminal (kept on the disk), or a token in the app's secret (GITHUB_TOKEN, see dapp.yaml).
+# Either way git push to github.com then works for you and Claude. The token is not left in the environment.
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  printf '%s' "$GITHUB_TOKEN" | env -u GITHUB_TOKEN -u GH_TOKEN gh auth login --hostname github.com --with-token >/dev/null 2>&1 \
+    || echo "[start] the GitHub token in the app's secret was not accepted" >&2
+fi
+unset GITHUB_TOKEN GH_TOKEN
+timeout 30 /opt/claude/desktop/github-login.sh --setup || true
 # The shared browser for Claude: Playwright MCP over CDP on 127.0.0.1:9222. Nothing runs until Claude uses it: the workbench
 # starts Chromium on the first connection and stops it after BROWSER_IDLE_MINUTES (default 15) unused.
 # The desktop for Claude: screenshots of the whole screen, and the real mouse and keyboard (desktop_mcp.py). The page's
@@ -50,10 +89,18 @@ claude mcp add --scope user browser -- playwright-mcp --cdp-endpoint http://127.
 claude mcp add --scope user desktop -- python /opt/claude/desktop_mcp.py >/dev/null 2>&1 \
   || echo "[start] could not register the desktop MCP for Claude" >&2
 rm -f /tmp/desktop-paused /tmp/desktop-claude-active
+# The DataOS documentation (GitBook's MCP: search and read v2.dataos.info), so Claude checks the docs instead of guessing.
+# DAPP_CLAUDE_DOCS_MCP="" turns it off; another URL replaces it. Public, no credentials.
+DOCS_MCP="${DAPP_CLAUDE_DOCS_MCP-https://v2.dataos.info/~gitbook/mcp}"
+claude mcp remove --scope user dataos-docs >/dev/null 2>&1 || true
+if [ -n "$DOCS_MCP" ]; then
+  claude mcp add --scope user --transport http dataos-docs "$DOCS_MCP" >/dev/null 2>&1 \
+    || echo "[start] could not register the DataOS docs MCP for Claude" >&2
+fi
 
 # dapp inside the terminal: DataOS gives this pod its owner's identity (DATAOS_RUN_AS_USER/APIKEY); there's no
 # dataos-ctl here, so dapp writes through the API.
-export DAPP_WRITER=api DAPP_DEFAULT_COMPUTE="${DAPP_DEFAULT_COMPUTE:-engineering-compute}"
+export DAPP_WRITER=api DAPP_DEFAULT_COMPUTE="${DAPP_DEFAULT_COMPUTE:-ai-compute}"
 export DATAOS_FQDN="${DATAOS_FQDN:?DATAOS_FQDN must be set}"
 # Only the owner gets through, whatever the app's access list says: the terminal acts as them.
 export DAPP_PROXY_ONLY="${DATAOS_RUN_AS_USER:?DataOS did not set DATAOS_RUN_AS_USER}"

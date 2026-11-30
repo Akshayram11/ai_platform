@@ -4,7 +4,7 @@ description: MLflow trace storage for DataOS Agent Builder
 image: docker.io/tmdcio/dapp-traces:0.1.1
 command: [python, /app/server.py]    # the image's CMD; DataOS apps must name it
 port: 8080
-compute: engineering-compute
+compute: ai-compute
 hostname: dapp-traces
 path: /dapp-traces
 stripPath: true

@@ -27,7 +27,7 @@ def test_catalog_entries_are_usable():
     assert len(ids) == len(set(ids)) >= 10
     for c in CATALOG:
         assert models.NAME_RE.match(c.id) and not c.id.startswith(models.RESERVED_PREFIXES), c.id
-        assert models.HF_RE.match(c.hf) and c.size_gb <= 2.5 and c.license, c.id       # small, and says what it is
+        assert models.HF_RE.match(c.hf) and c.size_gb <= 3.0 and c.license, c.id       # small, and says what it is
         assert c.layers and c.kv_heads and c.head_dim and c.native_ctx >= 4096, c.id    # its own architecture numbers are filled in
         d = ModelDeploy(name=c.id, model_id=c.id, **defaults_for(c)).check()               # its defaults pass their own checks
         assert d.source == c.hf and d.app.startswith("model-") and d.volume.endswith("-data")

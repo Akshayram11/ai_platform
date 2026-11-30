@@ -338,6 +338,24 @@ def deploy(
     _run(go)
 
 
+@app.command()
+def apply(
+    file: Path = typer.Option(..., "--file", "-f", help="A DataOS resource manifest (YAML, one or more documents)"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Check and list what would be applied; change nothing"),
+) -> None:
+    """Apply any DataOS resource manifest as you, e.g. a Vulcan data product from `vulcan create_deploy_yaml`.
+    Refuses permissions (policy, grant) and secrets: use `dapp secret` for those."""
+    def go():
+        res = _platform().apply_manifest(file.read_text(), dry_run=dry_run)
+
+        def show(r):
+            console.print(("would apply: " if r.get("dry_run") else "") + ", ".join(r["resources"]) + f"  (tenant {r['tenant']})")
+            if r.get("output"):
+                console.print(r["output"])
+        _out(res, show)
+    _run(go)
+
+
 @app.command("ls")
 def list_apps(everyone: bool = typer.Option(False, "--all", "-a", help="All apps in the tenant, not only mine")):
     """List apps (yours by default)."""
@@ -813,7 +831,7 @@ def pipeline_new(
     skip: list[str] = typer.Option(None, "--skip", help="column to leave out, repeatable"),
     limit: int | None = typer.Option(None, "--limit", help="row limit, for a first try (batch)"),
     mode: str = typer.Option("shallow", "--mode", help="catalog depth: shallow | deep"),
-    compute: str = typer.Option("engineering-compute", "--compute"),
+    compute: str = typer.Option(os.environ.get("DAPP_DEFAULT_COMPUTE", "engineering-compute"), "--compute"),
     cpu: str = typer.Option("200m", "--cpu"), memory: str = typer.Option("512Mi", "--memory"),
     cpu_limit: str = typer.Option("1", "--cpu-limit"), memory_limit: str = typer.Option("2Gi", "--memory-limit"),
     description: str = typer.Option("", "--description", "-d"),

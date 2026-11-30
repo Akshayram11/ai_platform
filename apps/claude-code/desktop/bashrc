@@ -1,0 +1,4 @@
+# The desktop Terminal's shell: your own ~/.bashrc, then a prompt with your DataOS name (DataOS runs this machine as a user
+# that has no name in /etc/passwd, so bash would say "I have no name!").
+[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+PS1='\[\e[1;35m\]${DATAOS_RUN_AS_USER:-me}\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\$ '

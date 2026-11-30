@@ -345,3 +345,20 @@ def test_the_app_list_names_the_secrets_and_volumes_each_app_uses():
     assert rows["bot"]["secrets"] == ["dapp-bot-llm", "dapp-bot-oidc"]                          # names only, tenant prefix dropped
     assert rows["bot"]["volumes"] == [{"id": "bot-data", "directory": "/data", "readOnly": False}] and rows["bot"]["disk"] is None
     assert rows["plain"]["secrets"] == [] and rows["plain"]["volumes"] == [] and rows["plain"]["disk"] == "2Gi"
+
+
+def test_apply_manifest_applies_any_resource_but_not_permissions_or_secrets():
+    import pytest
+
+    from dapp.platform import PlatformError
+    p, fake = make()
+    out = p.apply_manifest("name: orders-dp\ntype: vulcan\nversion: v1alpha\nspec: {x: 1}\n")
+    assert out["resources"] == ["vulcan/orders-dp"] and ("vulcan", "orders-dp") in fake.store
+    assert fake.store[("vulcan", "orders-dp")]["owner"]                      # the caller owns it
+    assert p.apply_manifest("name: a\ntype: vulcan\nversion: v1\n", dry_run=True)["dry_run"]
+    assert ("vulcan", "a") not in fake.store                                  # a dry run changes nothing
+    for kind in ("policy", "grant", "secret"):
+        with pytest.raises(PlatformError, match=kind):
+            p.apply_manifest(f"name: x\ntype: {kind}\nversion: v1\n")
+    with pytest.raises(PlatformError, match="another|tenant"):
+        p.apply_manifest("name: x\ntype: vulcan\nversion: v1\ntenant: someone-else\n")

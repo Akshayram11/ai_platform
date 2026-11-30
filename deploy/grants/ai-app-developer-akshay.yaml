@@ -1,0 +1,54 @@
+# What akshaychametmdcio needs to deploy apps with dapp in the `ai` tenant (engineering's grants do not carry over).
+# Apply as an operator:
+#   dataos-ctl resource apply -f deploy/grants/ai-app-developer-akshay.yaml -l    # lint
+#   dataos-ctl resource apply -f deploy/grants/ai-app-developer-akshay.yaml
+# Without 1-2, `dapp deploy` fails with: Forbidden ... predicate 'use', object 'dataos:resource:compute'.
+# The policy use cases are the ones that work on this instance (same as databots/deploy/ai/datsky-permissions.yaml); the
+# engineering template's `create-tenant-resources` / `use-specific-compute` are refused ("missing values for atom id ...").
+# 3 (read dapp-** secrets) is applied already as dapp-dev-secrets-akshaychametmdcio, so it is not repeated here.
+#
+# 1. Create, read, update and delete resources in the tenant.
+name: dapp-ai-create-akshay
+version: v2alpha
+type: grant
+tenant: ai
+tags: [governance, grant, dapp]
+description: akshaychametmdcio may create and manage apps and services in ai
+grant:
+  policy_use_case_id: create-manage-tenant-resources
+  subjects:
+    - users:id:akshaychametmdcio
+  values:
+    create-in-tenant:
+      - tenant: ai
+    read-in-tenant:
+      - tenant: ai
+    update-in-tenant:
+      - tenant: ai
+    delete-in-tenant:
+      - tenant: ai
+  collection: ai
+  requester: akshaychametmdcio
+  notes: deploy apps with dapp
+  approve: true
+---
+# 2. Run on ai-compute.
+name: dapp-ai-compute-akshay
+version: v2alpha
+type: grant
+tenant: ai
+tags: [governance, grant, dapp]
+description: akshaychametmdcio may run apps and services on ai-compute
+grant:
+  policy_use_case_id: use-any-compute
+  subjects:
+    - users:id:akshaychametmdcio
+  values:
+    read-resource-tenant-dataos-resource:
+      - type: compute
+    use-compute-specific-tenant-dataos-resource:
+      - name: ai-compute
+  collection: ai
+  requester: akshaychametmdcio
+  notes: apps run on ai-compute
+  approve: true

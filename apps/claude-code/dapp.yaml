@@ -10,13 +10,21 @@
 #                               && dapp secret set claude-code anthropic --from-env-file /tmp/cc.env --no-attach; rm -f /tmp/cc.env; unset T
 #   3. add `secrets: [dapp-claude-code-anthropic]` below and deploy again.
 # Or an Anthropic API key instead: the same secret with ANTHROPIC_API_KEY=... in the env file.
+#
+# GitHub (so you and Claude can push): run `github-login` once in the terminal and enter the code it shows at
+# github.com/login/device; it stays on the machine's disk. Or, without a sign-in: a fine-grained token (Contents read/write on the
+# repos you choose) in a secret, the same way as above with GITHUB_TOKEN=... and `dapp secret set claude-code github ...`, then add
+# dapp-claude-code-github to `secrets:`.
+#
+# The desktop (Desktop button on the page): wallpaper, icons for Claude Code, Terminal, Chromium and Files, and a taskbar.
+# The data product skills (npx dataproduct-builder-skills) and the vulcan CLI are preinstalled.
 name: claude-code
 title: Claude Code
 description: Claude Code in a browser terminal; builds and deploys DataOS apps with dapp
-image: docker.io/tmdcio/dapp-claude-code:0.1.13
+image: docker.io/tmdcio/dapp-claude-code:0.1.16
 command: [/opt/claude/start.sh]
 port: 8080
-compute: engineering-compute
+compute: ai-compute
 path: /claude-code
 # private (DataOS sign-in); the proxy additionally lets only the owner in, even if someone is added to access
 metrics: true
@@ -31,4 +39,4 @@ env:
   ROOT_PATH: /claude-code
   DAPP_HOME_DIR: /data/home
   DATAOS_FQDN: poliks.instance.dataos.cloud
-  DAPP_DEFAULT_COMPUTE: engineering-compute
+  DAPP_DEFAULT_COMPUTE: ai-compute

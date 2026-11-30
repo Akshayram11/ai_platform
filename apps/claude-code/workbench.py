@@ -44,8 +44,14 @@ for _var in ("PORT", "DAPP_METRICS_PORT"):
         INTERNAL_PORTS.add(int(os.environ[_var]))
 
 
+DESKTOP_DIR = Path(os.environ.get("DESKTOP_DIR", "/opt/claude/desktop"))
+# Without these the desktop is down; Chromium, the taskbar and the icons may be closed or crash on their own.
+ESSENTIAL = ("xvfb", "x11vnc")
+
+
 class Browser:
-    """Xvfb + Chromium + x11vnc, started together on demand and stopped when idle."""
+    """The desktop (Xvfb, Openbox, wallpaper and icons, taskbar) with Chromium and x11vnc, started together on demand and
+    stopped when idle. Closing Chromium leaves the desktop up; Claude's next browser use opens it again."""
 
     def __init__(self) -> None:
         self.procs: dict[str, asyncio.subprocess.Process] = {}
@@ -58,7 +64,7 @@ class Browser:
 
     @property
     def running(self) -> bool:
-        return bool(self.procs) and all(p.returncode is None for p in self.procs.values())
+        return bool(self.procs) and all(name in self.procs and self.procs[name].returncode is None for name in ESSENTIAL)
 
     def touch(self) -> None:
         self.last_used = time.monotonic()
@@ -83,6 +89,12 @@ class Browser:
         async with self.lock:
             self.touch()
             if self.running:
+                if not await _port_open(CDP_CHROME):     # Chromium was closed on the desktop: open it again
+                    await self._chromium()
+                    for _ in range(60):
+                        if await _port_open(CDP_CHROME):
+                            break
+                        await asyncio.sleep(0.25)
                 return True
             await self._stop_locked()
             self.last_error = ""
@@ -100,11 +112,13 @@ class Browser:
                 await asyncio.sleep(0.6)
                 if shutil.which("openbox"):              # a desktop: windows can be moved, and more apps opened
                     await self._spawn("openbox", "openbox")
-                await self._spawn("chromium", chrome, "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run",
-                                  "--no-default-browser-check", "--disable-gpu", "--password-store=basic",
-                                  f"--user-data-dir={profile}", f"--window-size={w},{h}", "--window-position=0,0",
-                                  "--start-maximized", "--remote-debugging-address=127.0.0.1",
-                                  f"--remote-debugging-port={CDP_CHROME}", "about:blank")
+                if (DESKTOP_DIR / "setup.sh").exists():  # wallpaper, the icons on the left, and the taskbar
+                    await self._run(str(DESKTOP_DIR / "setup.sh"))
+                    if shutil.which("pcmanfm"):
+                        await self._spawn("icons", "pcmanfm", "--desktop", "--profile", "default")
+                    if shutil.which("tint2"):
+                        await self._spawn("taskbar", "tint2")
+                await self._chromium(chrome, profile, w, h)
                 await self._spawn("x11vnc", "x11vnc", "-display", DISPLAY, "-rfbport", str(VNC_PORT), "-localhost",
                                   "-nopw", "-forever", "-shared", "-quiet", "-noxdamage")
                 for _ in range(60):                      # Chromium's CDP answers when it is ready
@@ -121,13 +135,35 @@ class Browser:
             await self._stop_locked()
             return False
 
+    async def _run(self, *cmd: str) -> None:
+        with contextlib.suppress(OSError, asyncio.TimeoutError):
+            proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.DEVNULL,
+                                                        stderr=asyncio.subprocess.DEVNULL)
+            await asyncio.wait_for(proc.wait(), 10)
+
+    async def _chromium(self, chrome: str = "", profile: Path | None = None, w: str = "", h: str = "") -> None:
+        """Chromium with the DevTools port Claude uses; the desktop's Chromium icon runs the same launcher."""
+        launcher = DESKTOP_DIR / "chromium.sh"
+        if launcher.exists():
+            await self._spawn("chromium", str(launcher), "about:blank")
+            return
+        if not w:
+            w, h = SCREEN.split("x")
+        profile = profile or HOME / ".browser"
+        chrome = chrome or shutil.which("chromium") or "chromium"
+        await self._spawn("chromium", chrome, "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run",
+                          "--no-default-browser-check", "--disable-gpu", "--password-store=basic",
+                          f"--user-data-dir={profile}", f"--window-size={w},{h}", "--window-position=0,0",
+                          "--start-maximized", "--remote-debugging-address=127.0.0.1",
+                          f"--remote-debugging-port={CDP_CHROME}", "about:blank")
+
     async def stop(self) -> None:
         async with self.lock:
             await self._stop_locked()
 
     async def _stop_locked(self) -> None:
         keep = set()
-        for name in ("x11vnc", "chromium", "openbox", "xvfb"):
+        for name in ("x11vnc", "chromium", "taskbar", "icons", "openbox", "xvfb"):
             p = self.procs.pop(name, None)
             if p and p.returncode is None:
                 with contextlib.suppress(ProcessLookupError):

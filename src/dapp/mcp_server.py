@@ -66,6 +66,13 @@ def build_server(context: str | None = None, tenant: str | None = None):
         return platform().deploy(spec_from(spec_yaml), compute=compute, lint=lint_only)
 
     @mcp.tool()
+    def apply_resource(manifest_yaml: str, dry_run: bool = False) -> dict[str, Any]:
+        """Apply any DataOS resource manifest(s) as the caller, e.g. the Vulcan data product manifest from
+        `vulcan create_deploy_yaml`. One or more YAML documents (name, type, version). dry_run=true only checks. Refuses
+        policy/grant (a person grants access) and secret (use set_secret) and manifests for another tenant."""
+        return platform().apply_manifest(manifest_yaml, dry_run=dry_run)
+
+    @mcp.tool()
     def app_status(name: str) -> dict[str, Any]:
         """Status, pods and runtime details of an app."""
         return platform().status(name)
