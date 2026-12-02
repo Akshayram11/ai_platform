@@ -44,6 +44,7 @@ from dapp.config import Context
 
 from . import landing
 from .agent_traces import mount_agent_traces
+from .egress import EgressProxy, Policy, mount_egress
 from .meter import Meter
 from .store import (
     APP_BUDGET,
@@ -598,6 +599,22 @@ def create_app(store: Store | None = None, heimdall: Heimdall | None = None,
         return await proxy("openai", path, request, key)
 
     mount_agent_traces(api, app_key, clean_user, trace_transport)
+
+    # Egress proxy (egress.py): its own TCP port next to the HTTP API, started with the app when DAPP_EGRESS_PORT is set.
+    egress_policy = Policy(store)
+    mount_egress(api, store=store, caller=caller, admins=admins, policy=egress_policy)
+    egress_port = os.environ.get("DAPP_EGRESS_PORT", "").strip()
+    egress = EgressProxy(store, heimdall, policy=egress_policy)
+
+    if egress_port:
+        @api.on_event("startup")
+        async def _start_egress() -> None:
+            await egress.start(port=int(egress_port))
+            store.prune_egress(int(os.environ.get("DAPP_EGRESS_KEEP_DAYS", "30")))
+
+        @api.on_event("shutdown")
+        async def _stop_egress() -> None:
+            await egress.stop()
     mount_tools(api, store=store, heimdall=heimdall, caller=caller, admins=admins, upstream=upstream,
                 clean_user=clean_user, vault=vault,
                 oauth_http=httpx.Client(timeout=httpx.Timeout(20, connect=5), transport=oauth_transport))

@@ -139,6 +139,23 @@ class GatewayUsage:
         r.raise_for_status()
         return r.json()
 
+    # ---- egress proxy (allow list and log of outbound connections)
+    def egress_rules(self) -> dict[str, Any]:
+        return self._tool_call("GET", "/admin/egress/rules")
+
+    def add_egress_rule(self, tenant: str, subject: str, host: str) -> dict[str, Any]:
+        return self._tool_call("POST", "/admin/egress/rules", json={"tenant": tenant, "subject": subject, "host": host})
+
+    def delete_egress_rule(self, rule_id: int) -> dict[str, Any]:
+        return self._tool_call("DELETE", f"/admin/egress/rules/{rule_id}")
+
+    def egress_events(self, **params: Any) -> list[dict[str, Any]]:
+        return self._tool_call("GET", "/admin/egress/events",
+                               params={k: v for k, v in params.items() if v not in (None, "")})
+
+    def egress_summary(self, since_hours: int = 24) -> dict[str, Any]:
+        return self._tool_call("GET", "/admin/egress/summary", params={"since_hours": since_hours})
+
     def list_keys(self) -> list[dict[str, Any]]:
         r = self.http.get("/admin/keys")
         r.raise_for_status()

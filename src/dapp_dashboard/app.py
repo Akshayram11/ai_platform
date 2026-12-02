@@ -1838,6 +1838,37 @@ def create_app(heimdall: Heimdall | None = None, login: Login | None = None, *, 
             return back(request, path, err=str(e))
         return back(request, path, msg=ok)
 
+    # ------------------------------------------------------------ egress (outbound internet of pods and apps)
+    @api.get("/egress", response_class=HTMLResponse)
+    def egress_page(request: Request, since: int = 24, show: str = ""):
+        s = need(request)
+        since = max(1, min(since, 24 * 30))
+        gw = gateway_for(s)
+        data: dict[str, Any] = {"since": since, "show": show}
+        try:
+            data["rules"] = gw.egress_rules()
+            data["summary"] = gw.egress_summary(since)
+            data["events"] = gw.egress_events(since_hours=since, limit=100, decision="deny" if show == "blocked" else None)
+            data["problem"] = ""
+        except (GatewayError, httpx.HTTPError) as e:
+            data.update(rules={"mode": "", "defaults": [], "rules": [], "ports": []}, summary={"rows": []}, events=[],
+                        problem=f"Could not load egress from the gateway: {e}")
+        return render(request, "egress.html", s, **data)
+
+    @api.post("/egress/allow")
+    def egress_allow(request: Request, host: str = Form(""), app: str = Form(""), csrf: str = Form("")):
+        s = need(request)
+        check_csrf(s, csrf)
+        subject = f"app:{app.strip()}" if app.strip() else f"user:{s.user_id}"
+        return _act(request, "/egress", lambda: gateway_for(s).add_egress_rule(s.tenant, subject, host.strip()),
+                    f"{host.strip()}: allowed for {subject}.")
+
+    @api.post("/egress/remove/{rule_id}")
+    def egress_remove(request: Request, rule_id: int, csrf: str = Form("")):
+        s = need(request)
+        check_csrf(s, csrf)
+        return _act(request, "/egress", lambda: gateway_for(s).delete_egress_rule(rule_id), "Host removed.")
+
     mount_agents(api, need=need, check_csrf=check_csrf, render=render, gateway_for=gateway_for,
                  platform_for=platform_for, app_objects_factory=app_objects_factory, hooks=agent_hooks)
     return api

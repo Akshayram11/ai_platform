@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Egress · DataOS Apps{% endblock %}
+{% block body %}
+<header>
+  <h1>Egress</h1>
+  <p class="muted">Outbound internet of your pods (your Claude Code) and apps through the gateway's egress proxy: where they went,
+  what was refused, and which hosts they may reach.
+  {% if rules.mode == 'enforce' %}Hosts that are not on a list are <b>refused</b>.{% elif rules.mode == 'log' %}Log-only mode: nothing is refused yet.{% endif %}</p>
+</header>
+{% if problem %}<p class="flash err" role="alert">{{ problem }}</p>{% endif %}
+
+<form class="row" method="get" action="{{ root }}/egress" style="margin:1rem 0">
+  <label for="eg-since">Period</label>
+  <select name="since" id="eg-since">
+    {% for h, label in ((1, 'Last hour'), (24, 'Last 24 hours'), (168, 'Last 7 days'), (720, 'Last 30 days')) %}
+    <option value="{{ h }}"{% if since == h %} selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <label class="inline-check"><input type="checkbox" name="show" value="blocked"{% if show == 'blocked' %} checked{% endif %}> Refused only (connection list)</label>
+  <button type="submit">Show</button>
+</form>
+
+<section class="panel">
+  <h2>Where they went</h2>
+  {% if summary.rows %}
+  <div style="overflow-x:auto" tabindex="0" role="region" aria-label="Egress by host">
+  <table>
+    <thead><tr><th>Who</th><th>Host</th><th>Allowed</th><th>Refused</th><th>Sent / received</th><th>Last</th></tr></thead>
+    <tbody>
+    {% for r in summary.rows %}
+    <tr>
+      <td><code>{{ r.subject or '?' }}</code></td>
+      <td><code>{{ r.host }}</code></td>
+      <td>{{ r.allowed }}</td>
+      <td>{% if r.denied %}<span class="pill bad">{{ r.denied }}</span>{% else %}0{% endif %}</td>
+      <td>{{ (r.bytes_out / 1024)|round(1) }} KB / {{ (r.bytes_in / 1024)|round(1) }} KB</td>
+      <td class="muted">{{ r.last[:19]|replace('T', ' ') }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">No outbound connections in this period. Pods that don't use the proxy (HTTPS_PROXY) don't show up here.</div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>{% if show == 'blocked' %}Refused connections{% else %}Latest connections{% endif %}</h2>
+  {% if events %}
+  <div style="overflow-x:auto" tabindex="0" role="region" aria-label="Egress connections">
+  <table>
+    <thead><tr><th>Time (UTC)</th><th>Who</th><th>Host</th><th></th><th>Why</th><th>Sent / received</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+    <tr>
+      <td class="muted">{{ e.ts[:19]|replace('T', ' ') }}</td>
+      <td><code>{{ e.subject or '?' }}</code></td>
+      <td><code>{{ e.host }}:{{ e.port }}</code></td>
+      <td>{% if e.decision == 'allow' %}<span class="pill ok">allowed</span>{% else %}<span class="pill bad">refused</span>{% endif %}</td>
+      <td class="muted">{{ e.reason }}</td>
+      <td>{{ e.bytes_out }} B / {{ e.bytes_in }} B</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty">None in this period.</div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Allowed hosts</h2>
+  <p class="muted">Everyone may reach: {% for h in rules.defaults %}<code>{{ h }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+  {% if rules.ports %}(ports {{ rules.ports|join(', ') }}){% endif %}. Private and cloud-metadata addresses are never reached.</p>
+  {% if rules.rules %}
+  <table>
+    <thead><tr><th>For</th><th>Host</th><th>Added by</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rules.rules %}
+    <tr>
+      <td><code>{{ r.subject }}</code></td><td><code>{{ r.host }}</code></td><td class="muted">{{ r.added_by }}</td>
+      <td><form method="post" action="{{ root }}/egress/remove/{{ r.id }}"><input type="hidden" name="csrf" value="{{ s.csrf }}"><button>Remove</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <form method="post" action="{{ root }}/egress/allow" class="row" style="margin-top:1rem;align-items:flex-end">
+    <input type="hidden" name="csrf" value="{{ s.csrf }}">
+    <label>Host<input name="host" required placeholder="api.example.com or *.example.com"></label>
+    <label>For app <span class="muted">(empty: your own pods)</span><input name="app" placeholder="chatbot" pattern="[a-z0-9][a-z0-9-]{0,62}"></label>
+    <button class="primary">Allow</button>
+  </form>
+  <p class="muted">From a terminal: <code>dapp egress allow HOST [--app APP]</code>, <code>dapp egress log --blocked</code>.</p>
+</section>
+{% endblock %}

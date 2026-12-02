@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,10 @@ budget_app = typer.Typer(no_args_is_help=True, context_settings=HELP_OPTIONS,
                          help="Monthly token budgets of an app (the gateway refuses calls past them). Only the app's owner "
                               "changes them; anyone may look.")
 app.add_typer(budget_app, name="budget")
+egress_app = typer.Typer(no_args_is_help=True, context_settings=HELP_OPTIONS,
+                         help="Outbound internet through the gateway's egress proxy: which hosts your pods (Claude Code) and "
+                              "apps may reach, and every connection they made or were refused.")
+app.add_typer(egress_app, name="egress")
 
 console = Console()
 err = Console(stderr=True)
@@ -1060,6 +1065,79 @@ def source_rm(name: str = typer.Argument(..., metavar="NAME"),
             f"removed {r['name']}" + ("; its Secret too" if r["secret_deleted"] else "") +
             (f"; these pipelines used it: {', '.join(r['pipelines_affected'])}" if r["pipelines_affected"] else "")))
     _run(go)
+
+
+# ---------------------------------------------------------------- egress
+def _hours(text: str) -> int:
+    m = re.fullmatch(r"\s*(\d+)\s*([hd])\s*", text or "")
+    if not m:
+        raise PlatformError(f"--since: a number of hours or days, like 6h or 7d (got {text!r})")
+    return int(m.group(1)) * (24 if m.group(2) == "d" else 1)
+
+
+@egress_app.command("ls")
+def egress_ls() -> None:
+    """The proxy's mode, the hosts everyone may reach, and the extra hosts you allowed for your pods and apps."""
+    def show(r: dict) -> None:
+        console.print(f"mode: {r['mode']} · ports {', '.join(map(str, r['ports']))}")
+        console.print("default hosts: " + ", ".join(r["defaults"]), highlight=False)
+        if r["rules"]:
+            _table([{"id": x["id"], "for": x["subject"], "host": x["host"], "tenant": x["tenant"]} for x in r["rules"]],
+                   ["id", "for", "host", "tenant"])
+        else:
+            console.print("no extra hosts (dapp egress allow HOST)")
+    _run(lambda: _out(_platform().egress_rules(), show))
+
+
+@egress_app.command("allow")
+def egress_allow(host: str = typer.Argument(..., help="example.com, or *.example.com for its subdomains"),
+                 app_name: str | None = typer.Option(None, "--app", help="for this app's pods (default: your own pods, "
+                                                                          "e.g. your Claude Code)")) -> None:
+    """Let your pods (or an app's) reach a host through the egress proxy."""
+    _run(lambda: _out(_platform().egress_allow(host, app_name),
+                      lambda r: console.print(f"allowed {r['host']} for {r['subject']} (rule {r['id']})")))
+
+
+@egress_app.command("rm")
+def egress_rm(rule_id: int = typer.Argument(..., metavar="ID", help="from dapp egress ls")) -> None:
+    """Remove an extra host."""
+    _run(lambda: _out(_platform().egress_remove(rule_id),
+                      lambda r: console.print(f"removed {r['host']} for {r['subject']}")))
+
+
+@egress_app.command("log")
+def egress_log(app_name: str | None = typer.Option(None, "--app", help="only this app's connections"),
+               blocked: bool = typer.Option(False, "--blocked", help="only refused connections"),
+               host: str | None = typer.Option(None, "--host"),
+               since: str = typer.Option("24h", "--since", help="6h, 24h, 7d ..."),
+               tail: int = typer.Option(50, "--tail", "-n")) -> None:
+    """Outbound connections of your pods and apps: who, where, allowed or refused (and why), bytes."""
+    def show(rows: list[dict]) -> None:
+        _table([{"time": r["ts"][:19].replace("T", " "), "who": r["subject"] or "?", "host": f"{r['host']}:{r['port']}",
+                 "": "✓" if r["decision"] == "allow" else "✗", "why": r["reason"],
+                 "out/in": f"{show_bytes(r['bytes_out'])}/{show_bytes(r['bytes_in'])}"} for r in rows],
+               ["time", "who", "host", "", "why", "out/in"])
+    _run(lambda: _out(_platform().egress_log(app=app_name, blocked=blocked, host=host, since_hours=_hours(since),
+                                             limit=tail), show))
+
+
+@egress_app.command("summary")
+def egress_summary(since: str = typer.Option("24h", "--since")) -> None:
+    """Per pod/app and host: connections allowed and refused. Refused ones first."""
+    def show(r: dict) -> None:
+        console.print(f"mode: {r['mode']} · last {r['since_hours']}h")
+        _table([{"who": x["subject"] or "?", "host": x["host"], "allowed": x["allowed"], "refused": x["denied"],
+                 "out/in": f"{show_bytes(x['bytes_out'])}/{show_bytes(x['bytes_in'])}", "last": x["last"][:19]}
+                for x in r["rows"]], ["who", "host", "allowed", "refused", "out/in", "last"])
+    _run(lambda: _out(_platform().egress_summary(_hours(since)), show))
+
+
+def show_bytes(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return str(n)
 
 
 # ---------------------------------------------------------------- budgets

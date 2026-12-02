@@ -43,6 +43,22 @@ fails with "No permissions to create a new namespace". `max_user_namespaces` is 
 seccomp profile blocks them. With `failIfUnavailable` Claude would not start, so 0.1.17 was **not deployed** and the change was
 reverted. (The image tag 0.1.17 exists in the registry; don't use it.)
 
+## What we built (2026-12-02): the egress proxy, Layer B
+
+- `src/dapp_gateway/egress.py`: an HTTP proxy (CONNECT for HTTPS, plain HTTP forwarded) on port 3128 of the gateway Service
+  (`dapp-gateway:3128`). Callers authenticate with `Proxy-Authorization: Basic <tenant>:<credential>`: a pod's own DataOS
+  key (caller `user:<id>`) or a dapp app key (`app:<name>`).
+- Allowed: the default list (`DAPP_EGRESS_DEFAULT_ALLOW`: Anthropic/Claude, GitHub, PyPI, npm, DataOS docs) plus hosts the
+  owner adds per caller. Ports 80 and 443 only. Never loopback, private, link-local or metadata addresses (the resolved
+  address is checked). `DAPP_EGRESS_MODE=enforce` refuses the rest with 403; `log` only records.
+- Every connection is logged (who, host, port, allowed/refused and why, bytes, time), kept 30 days.
+- Where to see it: dashboard **Observe → Egress** (`/dapp/egress`), or `dapp egress summary | log --blocked | ls | allow | rm`.
+- Claude Code (image 0.1.18) sets `HTTPS_PROXY`/`HTTP_PROXY` to it at start; DataOS itself and in-cluster services go direct
+  (`NO_PROXY`). The desktop Chromium is not proxied yet (it can't send proxy credentials from a URL).
+- Checked live: the Claude Code pod's model traffic shows up as `user:akshaychametmdcio -> api.anthropic.com, allowed`.
+
+Still not a lock: a process in the pod can unset the proxy variables and go direct until Layer D (NetworkPolicy) exists.
+
 ## What can be done
 
 | Layer | What | Who |

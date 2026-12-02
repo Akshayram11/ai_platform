@@ -1,6 +1,9 @@
 #!/bin/bash
 # Chromium on the desktop, with the DevTools port Claude's browser tool (Playwright MCP) connects to. The workbench starts it with
 # the desktop; the Chromium icon runs this too: if Chromium is already open it just opens a new window in the same browser.
+# Chromium can't send the egress proxy's credentials from a proxy URL, so the desktop browser goes out directly (it is
+# not in the egress log). TODO: a credential-free per-pod listener to point --proxy-server at.
+unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy ALL_PROXY all_proxy
 PROFILE="$HOME/.browser"
 mkdir -p "$PROFILE"
 SCREEN="${BROWSER_SCREEN:-1366x860}"

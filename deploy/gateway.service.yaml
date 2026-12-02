@@ -17,6 +17,8 @@ spec:
   servicePorts:
     - name: http
       port: 8080
+    - name: egress            # egress proxy for agent pods and apps (src/dapp_gateway/egress.py)
+      port: 3128
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {cpu: "1", memory: 512Mi}
@@ -42,10 +44,12 @@ spec:
           - {key: DATABASE_URL, templateType: none, template: "sqlite:////data/gateway.db"}
           - {key: DATAOS_FQDN, templateType: none, template: "poliks.instance.dataos.cloud"}
           - {key: ROOT_PATH, templateType: none, template: "/dapp-gateway"}
+          - {key: DAPP_EGRESS_PORT, templateType: none, template: "3128"}
+          - {key: DAPP_EGRESS_MODE, templateType: none, template: "enforce"}     # "log": allow everything, only record
           - {key: DAPP_TOOL_INTERNAL_HOSTS, templateType: none, template: "demo-tools,immortal-obj,dapp-monitor"}
           - key: DAPP_PRICING
             templateType: none
             template: '{"gpt-6-luna": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125}, "gpt-4o-mini": {"input": 0.15, "output": 0.60, "cache_read": 0.075}}'
   stackSpec:
-    image: docker.io/tmdcio/dataos-apps:0.1.53
+    image: docker.io/tmdcio/dataos-apps:0.1.55
     command: [dapp-gateway]

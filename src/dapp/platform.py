@@ -1241,6 +1241,32 @@ class Platform:
         """Tokens and cost. group_by can include end_user: the signed-in people who used the app."""
         return self._gateway().summary(app=app, since_hours=since_hours, group_by=group_by)
 
+    # ---------- egress proxy (gateway): which hosts your pods and apps may reach, and what they did ----------
+    def egress_subject(self, app: str | None) -> str:
+        """Your own pods (e.g. your Claude Code) are user:<you>; an app's are app:<name>."""
+        if app:
+            return f"app:{app}"
+        if not self.ctx.user_id:
+            raise PlatformError("who you are is unknown here (no user id in the context): pass --app, or log in again")
+        return f"user:{self.ctx.user_id}"
+
+    def egress_rules(self) -> dict[str, Any]:
+        return self._gateway().egress_rules()
+
+    def egress_allow(self, host: str, app: str | None = None) -> dict[str, Any]:
+        return self._gateway().add_egress_rule(self.ctx.tenant, self.egress_subject(app), host)
+
+    def egress_remove(self, rule_id: int) -> dict[str, Any]:
+        return self._gateway().delete_egress_rule(rule_id)
+
+    def egress_log(self, *, app: str | None = None, blocked: bool = False, host: str | None = None,
+                   since_hours: int = 24, limit: int = 100) -> list[dict[str, Any]]:
+        return self._gateway().egress_events(subject=f"app:{app}" if app else None, decision="deny" if blocked else None,
+                                             host=host, since_hours=since_hours, limit=limit)
+
+    def egress_summary(self, since_hours: int = 24) -> dict[str, Any]:
+        return self._gateway().egress_summary(since_hours)
+
     # ---------- MCP tools (through the gateway) ----------
     def tools(self) -> list[dict[str, Any]]:
         """Tools you own or may use, in this tenant."""

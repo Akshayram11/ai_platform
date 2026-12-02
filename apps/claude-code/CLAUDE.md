@@ -80,6 +80,13 @@ directly.
 `.git`, virtualenvs, `node_modules`, the browser's sign-ins. Install tools as the user (`pip install --user`, `uv`, `npm`); there is no
 root, no `apt`, and no Docker here (deploy apps with `dapp`). Check space with `df -h $HOME` and clean caches if it fills up.
 
+## Network: the internet goes through the egress proxy
+Outbound connections from this machine go through the gateway's egress proxy (`HTTPS_PROXY` is set for you). It allows
+github.com, PyPI, npm, Anthropic and the DataOS docs, plus hosts the user added, and refuses the rest with
+"egress ... refused: not on the allow list". Every connection is logged and the user sees it on the dashboard's Egress page.
+DataOS itself and services inside it are reached directly. If a task needs another host, tell the user which host and why;
+they can allow it (`dapp egress allow HOST` or the Egress page). Never unset the proxy variables or try to get around it.
+
 ## Git and GitHub
 `git` and `gh` are installed. To push to GitHub the user connects their account once: they run `github-login` in the terminal
 (GitHub shows a code; they enter it at https://github.com/login/device). It is kept on this machine's disk, and git then pushes

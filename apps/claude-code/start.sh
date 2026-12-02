@@ -102,6 +102,25 @@ fi
 # dataos-ctl here, so dapp writes through the API.
 export DAPP_WRITER=api DAPP_DEFAULT_COMPUTE="${DAPP_DEFAULT_COMPUTE:-ai-compute}"
 export DATAOS_FQDN="${DATAOS_FQDN:?DATAOS_FQDN must be set}"
+# Egress: the internet only through the gateway's egress proxy, which allows listed hosts (dashboard Egress page,
+# `dapp egress allow`) and logs every connection. Claude, git, gh, pip, uv, npm and curl all use these variables. The proxy
+# knows this machine by its owner's DataOS key (already in this environment). DataOS itself and services inside it go
+# direct. DAPP_EGRESS_PROXY="" turns it off. Not a lock on its own: a process can unset them until the platform's
+# NetworkPolicy makes the proxy the only way out (docs/egress.md).
+EGRESS_PROXY="${DAPP_EGRESS_PROXY-dapp-gateway:3128}"
+if [ -n "$EGRESS_PROXY" ] && [ -n "${DATAOS_RUN_AS_APIKEY:-}" ]; then
+  PROXY_URL=$(EGRESS_PROXY="$EGRESS_PROXY" python - <<'PY'
+import os
+from urllib.parse import quote
+t, k = os.environ.get("DATAOS_TENANT_ID", ""), os.environ["DATAOS_RUN_AS_APIKEY"]
+print(f"http://{quote(t, safe='')}:{quote(k, safe='')}@{os.environ['EGRESS_PROXY']}")
+PY
+)
+  NO_PROXY_LIST="localhost,127.0.0.1,::1,.svc,.cluster.local,${DATAOS_FQDN},dapp-gateway,immortal-obj,dapp-monitor,dapp-traces,demo-pg"
+  export HTTPS_PROXY="$PROXY_URL" HTTP_PROXY="$PROXY_URL" https_proxy="$PROXY_URL" http_proxy="$PROXY_URL" \
+         NO_PROXY="$NO_PROXY_LIST" no_proxy="$NO_PROXY_LIST"
+  unset PROXY_URL
+fi
 # Only the owner gets through, whatever the app's access list says: the terminal acts as them.
 export DAPP_PROXY_ONLY="${DATAOS_RUN_AS_USER:?DataOS did not set DATAOS_RUN_AS_USER}"
 BASE="${ROOT_PATH:-/}"

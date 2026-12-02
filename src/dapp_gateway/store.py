@@ -196,6 +196,38 @@ class LocalModel(Base):
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class EgressRule(Base):
+    """A host one caller may reach through the egress proxy, on top of the gateway's default list. `subject` is
+    "user:<id>" (a person's own pods, e.g. their Claude Code) or "app:<name>"; `host` is "example.com" or "*.example.com"."""
+    __tablename__ = "egress_rules"
+    __table_args__ = (UniqueConstraint("tenant", "subject", "host"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant: Mapped[str] = mapped_column(String(64), index=True)
+    subject: Mapped[str] = mapped_column(String(160), index=True)
+    owner: Mapped[str] = mapped_column(String(128), index=True)      # who may see and change it
+    host: Mapped[str] = mapped_column(String(253))
+    added_by: Mapped[str] = mapped_column(String(128), default="")
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class EgressEvent(Base):
+    """One outbound connection through the egress proxy: who, where, allowed or refused (and why), bytes and time."""
+    __tablename__ = "egress_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    tenant: Mapped[str] = mapped_column(String(64), index=True, default="")
+    subject: Mapped[str] = mapped_column(String(160), index=True, default="")   # user:<id>, app:<name>, or "" (unknown)
+    owner: Mapped[str] = mapped_column(String(128), index=True, default="")
+    host: Mapped[str] = mapped_column(String(253), index=True, default="")
+    port: Mapped[int] = mapped_column(Integer, default=0)
+    method: Mapped[str] = mapped_column(String(16), default="")                 # CONNECT, GET, ...
+    decision: Mapped[str] = mapped_column(String(8), index=True, default="")    # allow | deny
+    reason: Mapped[str] = mapped_column(String(160), default="")
+    bytes_out: Mapped[int] = mapped_column(Integer, default=0)
+    bytes_in: Mapped[int] = mapped_column(Integer, default=0)
+    ms: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class ToolCall(Base):
     __tablename__ = "tool_calls"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -551,6 +583,82 @@ class Store:
             for m in rows:
                 s.expunge(m)
             return rows
+
+    # ---- egress proxy: hosts each caller may reach, and every connection
+    def egress_hosts(self, tenant: str, subject: str) -> list[str]:
+        with Session(self.engine) as s:
+            return [h for (h,) in s.execute(select(EgressRule.host).where(EgressRule.tenant == tenant,
+                                                                          EgressRule.subject == subject))]
+
+    def egress_rules(self, owner: str | None) -> list[dict]:
+        with Session(self.engine) as s:
+            q = select(EgressRule).order_by(EgressRule.subject, EgressRule.host)
+            if owner:
+                q = q.where(EgressRule.owner == owner)
+            return [{"id": r.id, "tenant": r.tenant, "subject": r.subject, "owner": r.owner, "host": r.host,
+                     "added_by": r.added_by, "created": r.created.isoformat()} for r in s.execute(q).scalars()]
+
+    def add_egress_rule(self, *, tenant: str, subject: str, owner: str, host: str, added_by: str) -> dict:
+        with Session(self.engine) as s, s.begin():
+            r = s.execute(select(EgressRule).where(EgressRule.tenant == tenant, EgressRule.subject == subject,
+                                                   EgressRule.host == host)).scalar_one_or_none()
+            if r is None:
+                r = EgressRule(tenant=tenant, subject=subject, owner=owner, host=host, added_by=added_by)
+                s.add(r)
+                s.flush()
+            return {"id": r.id, "tenant": r.tenant, "subject": r.subject, "owner": r.owner, "host": r.host}
+
+    def get_egress_rule(self, rule_id: int) -> dict | None:
+        with Session(self.engine) as s:
+            r = s.get(EgressRule, rule_id)
+            return None if r is None else {"id": r.id, "tenant": r.tenant, "subject": r.subject, "owner": r.owner,
+                                           "host": r.host}
+
+    def delete_egress_rule(self, rule_id: int) -> int:
+        with Session(self.engine) as s, s.begin():
+            return s.execute(delete(EgressRule).where(EgressRule.id == rule_id)).rowcount or 0
+
+    def record_egress(self, **row) -> None:
+        with Session(self.engine) as s, s.begin():
+            s.add(EgressEvent(**row))
+
+    def egress_events(self, *, owner: str | None, subject: str | None = None, decision: str | None = None,
+                      host: str | None = None, since_hours: int = 24, limit: int = 200) -> list[dict]:
+        with Session(self.engine) as s:
+            q = select(EgressEvent).where(EgressEvent.ts >= now() - timedelta(hours=since_hours))
+            if owner:
+                q = q.where(EgressEvent.owner == owner)
+            if subject:
+                q = q.where(EgressEvent.subject == subject)
+            if decision:
+                q = q.where(EgressEvent.decision == decision)
+            if host:
+                q = q.where(EgressEvent.host == host)
+            q = q.order_by(EgressEvent.ts.desc()).limit(max(1, min(limit, 2000)))
+            return [{"ts": e.ts.isoformat(), "tenant": e.tenant, "subject": e.subject, "owner": e.owner, "host": e.host,
+                     "port": e.port, "method": e.method, "decision": e.decision, "reason": e.reason,
+                     "bytes_out": e.bytes_out, "bytes_in": e.bytes_in, "ms": e.ms} for e in s.execute(q).scalars()]
+
+    def egress_summary(self, *, owner: str | None, since_hours: int = 24) -> list[dict]:
+        """Per caller and host: connections allowed and refused, bytes, and the last time."""
+        with Session(self.engine) as s:
+            q = (select(EgressEvent.subject, EgressEvent.host,
+                        func.sum(case((EgressEvent.decision == "allow", 1), else_=0)),
+                        func.sum(case((EgressEvent.decision == "deny", 1), else_=0)),
+                        func.coalesce(func.sum(EgressEvent.bytes_out), 0), func.coalesce(func.sum(EgressEvent.bytes_in), 0),
+                        func.max(EgressEvent.ts))
+                 .where(EgressEvent.ts >= now() - timedelta(hours=since_hours))
+                 .group_by(EgressEvent.subject, EgressEvent.host))
+            if owner:
+                q = q.where(EgressEvent.owner == owner)
+            rows = [{"subject": sub, "host": h, "allowed": int(a or 0), "denied": int(d or 0), "bytes_out": int(bo or 0),
+                     "bytes_in": int(bi or 0), "last": (last.isoformat() if hasattr(last, "isoformat") else str(last))}
+                    for sub, h, a, d, bo, bi, last in s.execute(q)]
+            return sorted(rows, key=lambda r: (-r["denied"], r["subject"], -(r["allowed"]), r["host"]))
+
+    def prune_egress(self, keep_days: int = 30) -> int:
+        with Session(self.engine) as s, s.begin():
+            return s.execute(delete(EgressEvent).where(EgressEvent.ts < now() - timedelta(days=keep_days))).rowcount or 0
 
     def delete_model(self, tenant: str, name: str) -> int:
         with Session(self.engine) as s, s.begin():
